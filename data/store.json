@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "whatsappNumber": "93700000000",
+    "youtubeChannelUrl": "https://youtube.com"
+  },
+  "products": [
+    {
+      "id": "ef1c6ddb-5434-431d-9476-44dd65d0c270",
+      "name": "لباس محفلی",
+      "code": "RK-001",
+      "price": "7000",
+      "frontImage": "/api/uploads/1796134674517-ba982a20.webp",
+      "backImage": "/api/uploads/1796134674521-4e5cb532.webp",
+      "youtubeUrl": "https://youtu.be/BsIll4alotE",
+      "createdAt": "2026-12-01T14:17:54.525Z"
+    },
+    {
+      "id": "demo-1",
+      "name": "کورتی کلاسیک لوکس RK",
+      "code": "RK-101",
+      "price": "4,500",
+      "frontImage": "https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?w=800&q=80",
+      "backImage": "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=800&q=80",
+      "youtubeUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "createdAt": "2026-12-01T13:41:40.712Z"
+    },
+    {
+      "id": "demo-2",
+      "name": "پیراهن و تنبان دیزاین جدید RK",
+      "code": "RK-102",
+      "price": "2,800",
+      "frontImage": "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?w=800&q=80",
+      "backImage": "https://images.unsplash.com/photo-1617137968427-85924c800a22?w=800&q=80",
+      "youtubeUrl": "",
+      "createdAt": "2026-12-01T13:41:40.712Z"
+    }
+  ],
+  "videos": [
+    {
+      "id": "39f1f302-360f-4fb5-9988-55eee28b36fa",
+      "title": "لباس محفلی",
+      "youtubeUrl": "https://youtu.be/BsIll4alotE",
+      "createdAt": "2026-12-01T14:15:11.589Z"
+    }
+  ]
+}

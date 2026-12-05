@@ -1,5 +1,5 @@
-import fs from "fs/promises";
-import path from "path";
+import crypto from "crypto";
+import { getSupabaseAdmin } from "./supabase-admin";
 
 export interface Product {
   id: string;
@@ -28,75 +28,125 @@ export interface StoreData {
   videos: VideoItem[];
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "store.json");
-export const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+export const ADMIN_COOKIE_NAME = "rk_admin_session";
 
-export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "rk2026";
-
-const DEFAULT_DATA: StoreData = {
-  settings: {
-    whatsappNumber: "93700000000", // شماره واتس اپ خود را از پنل ادمین تغییر دهید
-    youtubeChannelUrl: "https://youtube.com",
-  },
-  products: [
-    {
-      id: "demo-1",
-      name: "کورتی کلاسیک لوکس RK",
-      code: "RK-101",
-      price: "4,500",
-      frontImage:
-        "https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?w=800&q=80",
-      backImage:
-        "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=800&q=80",
-      youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "demo-2",
-      name: "پیراهن و تنبان دیزاین جدید RK",
-      code: "RK-102",
-      price: "2,800",
-      frontImage:
-        "https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?w=800&q=80",
-      backImage:
-        "https://images.unsplash.com/photo-1617137968427-85924c800a22?w=800&q=80",
-      youtubeUrl: "",
-      createdAt: new Date().toISOString(),
-    },
-  ],
-  videos: [
-    {
-      id: "vid-1",
-      title: "معرفی کالکشن جدید برند لباس RK",
-      youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      createdAt: new Date().toISOString(),
-    },
-  ],
-};
-
-export async function ensureDirs() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
+function getSessionSecret(): string {
+  const secret =
+    process.env.ADMIN_SESSION_SECRET ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.ADMIN_PASSWORD;
+  if (!secret) {
+    throw new Error("ADMIN_PASSWORD یا کلید نشست سرور تنظیم نشده است.");
+  }
+  return secret;
 }
 
-export async function readStore(): Promise<StoreData> {
-  await ensureDirs();
+export function verifyAdminPassword(inputPassword: string): boolean {
+  const expected = process.env.ADMIN_PASSWORD;
+  if (!expected || !inputPassword) return false;
+
+  const expectedHash = crypto.createHash("sha256").update(expected).digest();
+  const inputHash = crypto.createHash("sha256").update(inputPassword).digest();
+  return crypto.timingSafeEqual(expectedHash, inputHash);
+}
+
+export function createAdminSessionToken(): string {
+  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const payload = String(expiresAt);
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(payload)
+    .digest("hex");
+  return `${payload}.${sig}`;
+}
+
+export function verifyAdminSessionToken(token: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+
+  const expiresAt = Number(payload);
+  if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) return false;
+
   try {
-    const raw = await fs.readFile(DATA_FILE, "utf-8");
-    return JSON.parse(raw) as StoreData;
+    const expectedSig = crypto
+      .createHmac("sha256", getSessionSecret())
+      .update(payload)
+      .digest("hex");
+    const sigBuf = Buffer.from(sig, "utf8");
+    const expectedBuf = Buffer.from(expectedSig, "utf8");
+    if (sigBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expectedBuf);
   } catch {
-    await fs.writeFile(DATA_FILE, JSON.stringify(DEFAULT_DATA, null, 2), "utf-8");
-    return DEFAULT_DATA;
+    return false;
   }
 }
 
-export async function writeStore(data: StoreData): Promise<void> {
-  await ensureDirs();
-  await fs.writeFile(DATA_FILE, JSON.stringify(data, null, 2), "utf-8");
+function getCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) {
+      return decodeURIComponent(rest.join("="));
+    }
+  }
+  return null;
 }
 
 export function isAuthorized(req: Request): boolean {
-  const pass = req.headers.get("x-admin-password");
-  return pass === ADMIN_PASSWORD;
+  const headerPass = req.headers.get("x-admin-password") || "";
+  if (verifyAdminPassword(headerPass)) {
+    return true;
+  }
+
+  const cookieToken = getCookieValue(req.headers.get("cookie"), ADMIN_COOKIE_NAME);
+  return verifyAdminSessionToken(cookieToken);
+}
+
+export async function readStore(): Promise<StoreData> {
+  const supabase = getSupabaseAdmin();
+
+  const [productsRes, videosRes, settingsRes] = await Promise.all([
+    supabase
+      .from("products")
+      .select("id, name, code, price, front_image, back_image, youtube_url, created_at")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("videos")
+      .select("id, title, youtube_url, created_at")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("settings")
+      .select("whatsapp_number, youtube_channel_url")
+      .eq("id", 1)
+      .maybeSingle(),
+  ]);
+
+  if (productsRes.error) throw new Error(productsRes.error.message);
+  if (videosRes.error) throw new Error(videosRes.error.message);
+  if (settingsRes.error) throw new Error(settingsRes.error.message);
+
+  return {
+    settings: {
+      whatsappNumber: settingsRes.data?.whatsapp_number || "93700000000",
+      youtubeChannelUrl: settingsRes.data?.youtube_channel_url || "https://youtube.com",
+    },
+    products: (productsRes.data || []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      code: row.code,
+      price: row.price,
+      frontImage: row.front_image,
+      backImage: row.back_image,
+      youtubeUrl: row.youtube_url || "",
+      createdAt: row.created_at,
+    })),
+    videos: (videosRes.data || []).map((row) => ({
+      id: row.id,
+      title: row.title,
+      youtubeUrl: row.youtube_url,
+      createdAt: row.created_at,
+    })),
+  };
 }

@@ -1,32 +1,45 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { isAuthorized, readStore, writeStore } from "@/lib/db";
+import { isAuthorized } from "@/lib/db";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 export async function POST(req: Request) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "دسترسی غیرمجاز" }, { status: 401 });
   }
 
-  const { title, youtubeUrl } = await req.json();
-  if (!title || !youtubeUrl) {
+  try {
+    const { title, youtubeUrl } = await req.json();
+    if (!title || !youtubeUrl) {
+      return NextResponse.json(
+        { error: "عنوان و لینک یوتیوب الزامی است" },
+        { status: 400 }
+      );
+    }
+
+    const id = crypto.randomUUID();
+    const cleanTitle = String(title).trim();
+    const cleanUrl = String(youtubeUrl).trim();
+    const createdAt = new Date().toISOString();
+
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from("videos").insert({
+      id,
+      title: cleanTitle,
+      youtube_url: cleanUrl,
+      created_at: createdAt,
+    });
+
+    if (error) throw new Error(error.message);
+
     return NextResponse.json(
-      { error: "عنوان و لینک یوتیوب الزامی است" },
-      { status: 400 }
+      { id, title: cleanTitle, youtubeUrl: cleanUrl, createdAt },
+      { status: 201 }
     );
+  } catch (err) {
+    console.error("Video add error:", err);
+    return NextResponse.json({ error: "خطا در ثبت ویدیو" }, { status: 500 });
   }
-
-  const store = await readStore();
-  const newVideo = {
-    id: crypto.randomUUID(),
-    title: String(title).trim(),
-    youtubeUrl: String(youtubeUrl).trim(),
-    createdAt: new Date().toISOString(),
-  };
-
-  store.videos.unshift(newVideo);
-  await writeStore(store);
-
-  return NextResponse.json(newVideo, { status: 201 });
 }
 
 export async function DELETE(req: Request) {
@@ -34,11 +47,23 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "دسترسی غیرمجاز" }, { status: 401 });
   }
 
-  const { searchParams } = new URL(req.url);
-  const id = searchParams.get("id");
-  const store = await readStore();
-  store.videos = store.videos.filter((v) => v.id !== id);
-  await writeStore(store);
+  try {
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json(
+        { error: "شناسه ویدیو الزامی است" },
+        { status: 400 }
+      );
+    }
 
-  return NextResponse.json({ ok: true });
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from("videos").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Video delete error:", err);
+    return NextResponse.json({ error: "خطا در حذف ویدیو" }, { status: 500 });
+  }
 }

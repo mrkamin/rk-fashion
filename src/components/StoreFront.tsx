@@ -203,14 +203,7 @@ export default function StoreFront() {
               <MessageCircle className="w-4 h-4" />
               واتس‌اپ ما
             </a>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white bg-zinc-900 border border-zinc-800 px-3 py-2.5 rounded-full transition"
-              title="ورود به پنل مدیریت"
-            >
-              <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
-              پنل مدیریت
-            </Link>
+           
           </div>
         </div>
       </header>

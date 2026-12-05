@@ -130,7 +130,7 @@ export async function readStore(): Promise<StoreData> {
   return {
     settings: {
       whatsappNumber: settingsRes.data?.whatsapp_number || "93700000000",
-      youtubeChannelUrl: settingsRes.data?.youtube_channel_url || "https://youtube.com",
+      youtubeChannelUrl: settingsRes.data?.youtube_channel_url || "https://www.youtube.com/@rk-production-studio",
     },
     products: (productsRes.data || []).map((row) => ({
       id: row.id,
